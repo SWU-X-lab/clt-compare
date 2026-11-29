@@ -242,13 +242,11 @@ function normalizeDigits(v) {
 }
 
 // 组别：
-//   0 = 调试模式
 //   1 = 先做变化觉察任务（FCDT）再做变化定位任务（CLT）
 //   2 = 先做变化定位任务（CLT）再做变化觉察任务（FCDT）
 // 两个实验程序共用同一套编号，导出列名为 subGroup / Order，合并两个范式的数据后
 // 即可检验「Order × ExperimentType」的交互（即顺序效应）。
 const GROUP_LABELS = {
-    0: '0 = 调试模式',
     1: '1 = 先做变化觉察任务（FCDT），再做变化定位任务（CLT）',
     2: '2 = 先做变化定位任务（CLT），再做变化觉察任务（FCDT）'
 };
@@ -265,7 +263,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 
     const subGroupValue = readSubGroup();
     if (!/^[012]$/.test(subGroupValue)) {
-        alert('组别填写有误，请按主试安排填写：\n' + GROUP_LABELS[0] + '\n' + GROUP_LABELS[1] + '\n' + GROUP_LABELS[2]);
+        alert('组别填写有误，请按主试安排填写：\n' + GROUP_LABELS[1] + '\n' + GROUP_LABELS[2]);
         const subGroupInput = document.getElementById('subGroup');
         if (subGroupInput && subGroupInput.focus) subGroupInput.focus();
         return;

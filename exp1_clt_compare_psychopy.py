@@ -69,7 +69,7 @@ COLORS_RGB = [
 def get_subject_info(win):
     """弹出对话框收集被试信息，并显示自动生成的 SubjectID"""
     dlg = gui.Dlg(title='实验设置')
-    dlg.addField('组别 (0=调试, 1=先FCDT后CLT, 2=先CLT后FCDT):', choices=['1', '2', '0'])
+    dlg.addField('组别 (1=先FCDT后CLT, 2=先CLT后FCDT):', choices=['1', '2', '0'])
     dlg.addField('Subject ID (留空自动生成):', '')
     
     dlg.show()
