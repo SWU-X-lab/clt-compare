@@ -75,7 +75,7 @@ const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID ===
 
 // 运行版本标记（与 exp1_clt.html 中 exp1_clt.js?v= 保持一致）：
 // 用于确认浏览器实际加载的是最新代码，而非缓存里的旧版本
-const EXP1_CLT_BUILD = '20261128-localfirst2';
+const EXP1_CLT_BUILD = '20261201-debug8';
 console.log('[exp1_clt] build ' + EXP1_CLT_BUILD + ' loaded');
 
 // 页面版本核对：与 html 的 PAGE_BUILD 不一致时告警
@@ -299,9 +299,11 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     runtimeNumTrials = prefs.numTrials;
     runtimeBreakLength = prefs.breakLength;
     if (p.debugMode) {
-        runtimeNumBlocks = 1;
-        runtimeNumTrials = 5;
-        runtimeBreakLength = 0;
+        // 调试模式：不跑练习，8 试次分 2 组、每组 4 试次；4 试次后显示与正式实验
+        // 相同的 block 间休息与正确率，倒计时未结束也可按 SPACE 跳过。
+        runtimeNumBlocks = 2;
+        runtimeNumTrials = 4;
+        runtimeBreakLength = prefs.breakLength;
         p.subjectID = '1111';
         p.rndSeed = 1111;
         subjectIDInput.value = '1111';
@@ -386,7 +388,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
             resumable.completedBlocks + ' 组），将从第 ' + resumeStartBlock + ' 组续做。');
     }
 
-    // 被试编号确认页：让被试看清并记录编号
+    // 被试编号确认页：展示自动生成的匿名编号
     const confirmIdEl = document.getElementById('confirm-subject-id');
     if (confirmIdEl) confirmIdEl.innerText = '被试编号：' + p.subjectID;
     switchScreen('subjectid_confirm');
@@ -417,13 +419,17 @@ window.addEventListener('keydown', (e) => {
     }
     if (experimentPhase === 'instructions' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
-        if (resumeStartBlock > 1) startFormal();
+        // 调试组跳过练习直接进正式流程；续做组沿用既有跳过逻辑。
+        if (p.debugMode || resumeStartBlock > 1) startFormal();
         else startPractice();
     } else if (experimentPhase === 'practice_end' && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault();
         startFormal();
     } else if (experimentPhase === 'break_countdown' || experimentPhase === 'break_wait') {
-        if (experimentPhase === 'break_wait' && (e.code === 'Space' || e.key === ' ')) {
+        // 正式组：强制倒计时期间按 SPACE 无效，结束后按 SPACE 进入下一组；
+        // 调试组：倒计时未结束也允许按 SPACE 跳过，便于快速走通完整流程。
+        if ((e.code === 'Space' || e.key === ' ') &&
+            (experimentPhase === 'break_wait' || p.debugMode)) {
             e.preventDefault();
             nextBlock();
         }
@@ -915,6 +921,25 @@ function buildFormalTrials() {
     return trials;
 }
 
+// 调试模式试次计划：8 试次 = 2 组 × 4 试次；每组内 SS4 × 2 + SS6 × 2，
+// 全场两种 set size 各半，每种实验条件在每组内 2 trial。
+// 使用专属随机流，保证与练习是否执行无关、同一被试可复现。
+function buildDebugTrials() {
+    seedRandom(p.rndSeed + 7919);
+    const trials = [];
+    for (let block = 0; block < 2; block++) {
+        const cell = [];
+        for (let ss of prefs.setSizes) {
+            for (let i = 0; i < 2; i++) {
+                cell.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: 1 });
+            }
+        }
+        shuffleArray(cell);
+        trials.push(...cell);
+    }
+    return trials;
+}
+
 // 生成后自检：总数、各条件计数和按 50 个切分的 block 结构都必须符合设计。
 function verifyFormalTrials(trials) {
     const expectedTotal = prefs.setSizes.length * prefs.studyDurations.length * prefs.nEachCondition;
@@ -959,8 +984,9 @@ function verifyFormalTrials(trials) {
 }
 
 function startFormal() {
-    allFormalTrials = buildFormalTrials();
-    verifyFormalTrials(allFormalTrials);
+    allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
+    // 调试计划只有 8 试次，不适用正式实验的 80 试次自检。
+    if (!p.debugMode) verifyFormalTrials(allFormalTrials);
 
     // 续做：跳过练习、从上次完成后的下一组开始；否则正常从第 1 组开始。
     currentBlock = Math.min(resumeStartBlock, runtimeNumBlocks);

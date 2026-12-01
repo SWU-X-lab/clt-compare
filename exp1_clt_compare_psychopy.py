@@ -91,7 +91,7 @@ def get_subject_info(win):
     
     # 显示 SubjectID 确认页面
     info_text = visual.TextStim(win, 
-        text=f'你的被试编号是：\n\n{subject_id}\n\n请记下这个编号，然后按空格键继续',
+        text=f'你的被试编号是：\n\n{subject_id}\n\n按空格键继续',
         color='black', height=32, wrapWidth=600)
     
     info_text.draw()

@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="style.css">
     <!-- 页面版本号：与 exp1_clt_compare.js 的 EXP1_CLT_BUILD 保持一致，用于检测浏览器是否缓存了旧脚本 -->
     <script>
-        window.EXP1_CLT_PAGE_BUILD = '20261128-localfirst2';
+        window.EXP1_CLT_PAGE_BUILD = '20261201-debug8';
         window.CLT_STORAGE_BACKEND = 'supabase';
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -56,15 +56,14 @@
         </div>
     </div>
 
-    <!-- 被试编号确认页：让被试看清编号并记录后再继续 -->
+    <!-- 被试编号确认页：展示自动生成的匿名编号 -->
     <div id="subjectid-confirm-phase" class="screen hidden match-instruct">
         <div class="instruct-container">
             <div class="instruct-text">
-                <p class="instruct-title">请记下您的被试编号</p>
                 <div class="instruct-body">
                     <p id="confirm-subject-id"></p>
                     <p>该编号由“组别 + 点击顺序 + 随机后缀”自动生成，用于合并两次实验的数据。</p>
-                    <p>请拍照或写在纸上，确认无误后按【SPACE】继续。</p>
+                    <p>确认无误后按【SPACE】继续。</p>
                 </div>
             </div>
         </div>
@@ -199,7 +198,7 @@
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 exp1_clt_compare.js 后请同步递增 -->
     <script src="src/storage/supabase-storage.js"></script>
     <script src="src/storage/index.js"></script>
-    <script src="exp1_clt_compare.js?v=20261128-localfirst2"></script>
+    <script src="exp1_clt_compare.js?v=20261201-debug8"></script>
 </body>
 
 </html>

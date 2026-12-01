@@ -122,7 +122,7 @@ test('组0从开始到完成仅下载本地文件，不调用存储', async () =
     await start(a, '0', 'ABCDEF');
     assert.equal(a.run('p.subjectID'), '1111');
     probe(a);
-    a.run('recordResponse(null); endBlock();');
+    a.run('recordResponse(null); currentBlock = runtimeNumBlocks; endBlock();');
     await new Promise(setImmediate);
     assert.equal(a.g.window.localDownloads, 1);
     assert.deepEqual(a.calls, []);
