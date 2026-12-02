@@ -117,10 +117,39 @@ test('空条件 / 全超时 / 真正零正确率 / 浏览器中断分别统计',
     assert.equal(wrong.MeanRT, '');
 });
 
+test('变化色在 9 色中均衡分配，且导出 ChangeColorRGB', async () => {
+    const a = app();
+    await start(a, '1', 'color-balance');
+    a.run('resetChangeColorBalance()');
+    const colors = [];
+    for (let i = 0; i < 30; i++) {
+        const ss = i < 15 ? 4 : 6;
+        const plan = a.run(`buildProbePlan(${ss})`);
+        colors.push(plan.newColor);
+    }
+    const counts = new Array(9).fill(0);
+    for (const c of colors) counts[c]++;
+    const used = counts.filter(c => c > 0).length;
+    const max = Math.max(...counts);
+    const min = Math.min(...counts);
+    assert.ok(used >= 6, '至少 6 种颜色被用作变化色: ' + counts.join(','));
+    assert.ok(max - min <= 3, '变化色分布最多相差 3: ' + counts.join(','));
+    // ChangeColorRGB 列存在且为文本
+    assert.ok(a.run("TRIAL_EXPORT_COLUMNS.some(c => c.header === 'ChangeColorRGB' && c.text === true)"));
+});
+
+test('任务总正确率排除中断试次', async () => {
+    const a = app();
+    await start(a, '1', 'acc-test');
+    a.run('stimData = [{ accuracy: 1, TrialStatus: "valid" }, { accuracy: 0, TrialStatus: "valid" }, { accuracy: null, TrialStatus: "interrupted" }];');
+    const acc = a.run('taskAccuracyPct()');
+    assert.equal(acc, 50);
+});
+
 test('组0从开始到完成仅下载本地文件，不调用存储', async () => {
     const a = app();
     await start(a, '0', 'ABCDEF');
-    assert.equal(a.run('p.subjectID'), '1111');
+    assert.equal(a.run('p.subjectID'), '00000');
     probe(a);
     a.run('recordResponse(null); currentBlock = runtimeNumBlocks; endBlock();');
     await new Promise(setImmediate);
@@ -128,12 +157,13 @@ test('组0从开始到完成仅下载本地文件，不调用存储', async () =
     assert.deepEqual(a.calls, []);
 });
 
-test('正式匿名码稳定，运行会话独立，点击坐标及距离保留', async () => {
+test('正式匿名码自动生成，运行会话独立，点击坐标及距离保留', async () => {
     const a = app(), b = app();
     await start(a, '1', 'Stable-42');
     await start(b, '2', 'Stable-42');
-    assert.equal(a.run('p.subjectID'), 'Stable-42');
-    assert.equal(a.run('p.rndSeed'), b.run('p.rndSeed'));
+    assert.match(a.run('p.subjectID'), /^T\d{5}$/);
+    assert.match(b.run('p.subjectID'), /^C\d{5}$/);
+    assert.notEqual(a.run('p.rndSeed'), b.run('p.rndSeed'));
     assert.notEqual(a.run('SESSION_ID'), b.run('SESSION_ID'));
     probe(a);
     a.listeners['window:mousemove']({ movementX: 10, movementY: 0, clientX: 0, clientY: 0 });
@@ -202,7 +232,7 @@ test('正式组：未完成的云端保存不阻塞本地工作簿、上传页�
     assert.equal(a.captured.workbooks.length, 1);
     assert.equal(a.captured.autoClicks, 1);
     const xlsx = a.captured.workbooks[0].Sheets['Trial Data'].rows[0];
-    assert.equal(xlsx.SubjectID, 'Stable-42');
+    assert.match(xlsx.SubjectID, /^T\d{5}$/);
     assert.equal(xlsx.TrialGlobal, 21);
     assert.equal(xlsx.TrialStatus, 'timeout');
     assert.equal(a.node('upload-manual-download-link').href, 'blob:local-first');

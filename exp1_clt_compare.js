@@ -4,8 +4,8 @@
 // 基于 CLT.m (0630版) 实验规则
 //
 // 实验设计：
-//   compare 设计：set size 4/6 两种条件各 40 trial，共 80 trial
-//   正式试次整体随机后均分到 4 个 block（每 block 20 trial）
+//   compare 设计：set size 4/6 两种条件各 30 trial，共 60 trial
+//   正式试次整体随机后均分到 3 个 block（每 block 20 trial）
 //   练习 10 trial（2 种 set size × 5），正式呈现时长固定为 250 ms
 //
 // 试次结构：
@@ -20,8 +20,8 @@
 //   不设「低正确率自动结束」：无论正确率高低，实验都完整跑完 4 个 block
 //   低正确率只做标记（详见下方「低正确率标记」段）
 //
-// 调试模式：组别填 0 进入调试；1 为正式。调试模式固定 SubjectID 与种子为 1111，
-// 便于识别与复现。正式模式自动生成：{subGroup}_{3位点击顺序}_{3位随机后缀}。
+// 调试模式：组别填 0 进入调试；1 为正式。调试模式固定 SubjectID 与种子为 00000，
+// 便于识别与复现。正式模式自动生成：T/C + 5 位随机数字。
 // 人口学信息改为在 Credamo 另行收集，本程序不再采集。
 //
 // 低正确率标记（导出文件名前加 F，不改变实验流程）：
@@ -35,8 +35,8 @@
 //   Sheet1「Trial Data」：全部 trial，按实验实际发生顺序排列
 //   Sheet2「K Values」：条件级正确率 / 容量 K / 两种超时口径
 //   Sheet3「ColorAccuracy」：每个颜色在每个 set size 下的正确率
-//   Sheet4「Grouped Trials」：按「呈现时长 → set size」分组重排
-//   Sheet2「K Values」：按「set size × 呈现时长」拆分的 12 个条件各一行，
+//   Sheet4「Grouped Trials」：按「set size」分组重排
+//   Sheet2「K Values」：按「set size」拆分的 2 个条件各一行，
 //                      给出正确率、正确试次平均反应时与容量 K；
 //                      末尾再附每个 set size 的汇总行（StudyDuration 记为「汇总」）；
 //                      超时试次不纳入 K 计算，数量见 TotalTrials / TimeoutTrials / ValidTrials；
@@ -67,7 +67,7 @@
 
 // 实验名称：仅用于导出 Excel 的文件名前缀（exp1_clt_被试编号.xlsx）
 // 改名只需改这一处，文件名与结束页的手动下载链接会同步生效
-const EXPERIMENT_NAME = 'exp1_clt_compare';
+const EXPERIMENT_NAME = 'compare';
 const EXPERIMENT_VERSION = 'clt_compare';
 const SESSION_ID = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
@@ -125,10 +125,10 @@ let lowAccDetail = { triggered: false, details: [] };  // 各 set size 的判定
 const prefs = {
     setSizes: [4, 6],
     studyDurations: [250],                 // compare 版本仅一个呈现时长条件
-    numBlocks: 4,
+    numBlocks: 3,
     numTrials: 20,
-    nEachCondition: 40,      // 每个 set size 40 trial，共 80 trial
-    nPractice: 8,           // 调试练习 8 trial，2 种 set size 各 4 trial
+    nEachCondition: 30,      // 每个 set size 30 trial，共 60 trial
+    nPractice: 8,           // 练习 8 trial（2 种 set size × 4）
     ITI: 500,               // ms
     retentionInterval: 1000,// ms
     stimSize: 51,
@@ -139,6 +139,7 @@ const prefs = {
 };
 
 // 调试模式只缩短实际运行的正式实验；prefs 始终保留完整科研设计参数，便于自检。
+// 调试模式与正式实验保持相同的 3 block / 20 trials 结构，仅缩短为 24 个正式试次。
 let runtimeNumBlocks = prefs.numBlocks;
 let runtimeNumTrials = prefs.numTrials;
 let runtimeBreakLength = prefs.breakLength;
@@ -152,6 +153,21 @@ const colors_9 = [
     [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0],
     [255, 0, 255], [0, 255, 255], [255, 255, 255], [0, 0, 0], [255, 128, 0]
 ];
+
+// 变化色均衡分配：无论 set size 是多少，变化色在 9 色调色板中尽量均等机会。
+let changeColorBalance = new Array(colors_9.length).fill(0);
+function resetChangeColorBalance() {
+    changeColorBalance = new Array(colors_9.length).fill(0);
+}
+function pickBalancedChangeColor(availablePool) {
+    if (!availablePool || availablePool.length === 0) return 0;
+    const sorted = availablePool.slice().sort((a, b) => changeColorBalance[a] - changeColorBalance[b] || a - b);
+    const minCount = changeColorBalance[sorted[0]];
+    const candidates = sorted.filter(c => changeColorBalance[c] === minCount);
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    changeColorBalance[pick]++;
+    return pick;
+}
 
 // --- PRNG ---
 let seed = 1;
@@ -196,18 +212,16 @@ const canvas = document.getElementById('expCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 
 // --- SubjectID 自动生成 ---
-// 规则：{subGroup}_{3位点击顺序}_{3位随机后缀}
-// 调试模式：subGroup=0 时固定为 1111
+// 规则：T/C + 5 位随机数字（与 exp0_CLT 外壳统一）
+// 调试模式：固定为 00000
 const subjectIDInput = document.getElementById('subjectID');
-let generatedClickOrder = null;
 
 function generateSubjectID(subGroupValue) {
-    if (String(subGroupValue) === '0') return '1111';
-    const order = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
-    const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const suffix = Array.from({ length: 3 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-    generatedClickOrder = order;
-    return `${subGroupValue}_${order}_${suffix}`;
+    if (String(subGroupValue) === '0') return '00000';
+    const g = String(subGroupValue) === '1' ? 'T' : 'C';
+    let digits = '';
+    for (let i = 0; i < 5; i++) digits += String(Math.floor(Math.random() * 10));
+    return g + digits;
 }
 
 function seedFromSubjectID(subjectID) {
@@ -242,13 +256,12 @@ function normalizeDigits(v) {
 }
 
 // 组别：
-//   1 = 先做变化觉察任务（FCDT）再做变化定位任务（CLT）
-//   2 = 先做变化定位任务（CLT）再做变化觉察任务（FCDT）
-// 两个实验程序共用同一套编号，导出列名为 subGroup / Order，合并两个范式的数据后
-// 即可检验「Order × ExperimentType」的交互（即顺序效应）。
+//   1 = 先做 traditional 版，再做 compare 版（T 组）
+//   2 = 先做 compare 版，再做 traditional 版（C 组）
+// 合并模式中外壳已处理组别映射，本代码仅用于独立运行的校验提示。
 const GROUP_LABELS = {
-    1: '1 = 先做变化觉察任务（FCDT），再做变化定位任务（CLT）',
-    2: '2 = 先做变化定位任务（CLT），再做变化觉察任务（FCDT）'
+    1: '1 = 先做 traditional 版，再做 compare 版',
+    2: '2 = 先做 compare 版，再做 traditional 版'
 };
 
 function readSubGroup() {
@@ -261,27 +274,24 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     const form = document.getElementById('setup-form');
     if (!form.reportValidity()) return;
 
+    const mergedSession = window.CDTMerged && window.CDTMerged.isMerged() ? window.CDTMerged.readSession() : null;
     const subGroupValue = readSubGroup();
-    if (!/^[012]$/.test(subGroupValue)) {
-        alert('组别填写有误，请按主试安排填写：\n' + GROUP_LABELS[1] + '\n' + GROUP_LABELS[2]);
+    if (!mergedSession && !/^[012]$/.test(subGroupValue)) {
+        alert('组别填写有误，请按主试安排填写：\n' + GROUP_LABELS[1] + '\n' + GROUP_LABELS[2] + '\n调试请输入 0 或在首页输入 00000。');
         const subGroupInput = document.getElementById('subGroup');
         if (subGroupInput && subGroupInput.focus) subGroupInput.focus();
         return;
     }
-    p.subGroup = Number(subGroupValue);
+    p.subGroup = mergedSession ? Number(mergedSession.group) : Number(subGroupValue);
 
-    // 需要跨任务配对时由主试分配同一个匿名码；留空仍自动生成。
-    const participantCode = document.getElementById('participantCode').value.trim();
-    if (p.subGroup !== 0 && participantCode && !/^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$/.test(participantCode)) {
-        showSetupError('匿名被试码须为 6–64 位字母、数字、下划线或连字符，且以字母或数字开头。');
-        return;
-    }
-    const subjectID = p.subGroup !== 0 && participantCode ? participantCode : generateSubjectID(p.subGroup);
+    const subjectID = mergedSession
+        ? mergedSession.subjectID
+        : (subGroupValue === '0' ? '00000' : generateSubjectID(p.subGroup));
     subjectIDInput.value = subjectID;
     p.subjectID = subjectID;
 
-    // 调试模式：subGroup = 0
-    p.debugMode = p.subGroup === 0;
+    // 合并模式以外保留原调试组；合并正式组仍使用外壳分配的主体编号。
+    p.debugMode = mergedSession ? !!mergedSession.debugMode : p.subGroup === 0;
     if (p.debugMode) {
         console.log('[exp1_clt] 调试模式已触发（组别 = 0）');
     } else {
@@ -299,31 +309,34 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     runtimeNumTrials = prefs.numTrials;
     runtimeBreakLength = prefs.breakLength;
     if (p.debugMode) {
-        // 调试模式：不跑练习，8 试次分 2 组、每组 4 试次；4 试次后显示与正式实验
-        // 相同的 block 间休息与正确率，倒计时未结束也可按 SPACE 跳过。
-        runtimeNumBlocks = 2;
-        runtimeNumTrials = 4;
+        runtimeNumBlocks = 3;
+        runtimeNumTrials = 8;
         runtimeBreakLength = prefs.breakLength;
-        p.subjectID = '1111';
-        p.rndSeed = 1111;
-        subjectIDInput.value = '1111';
+        if (!mergedSession) {
+            p.subjectID = '00000';
+            p.rndSeed = seedFromSubjectID(p.subjectID);
+            subjectIDInput.value = '00000';
+        }
     }
 
     // 正式试次序列使用专属 PRNG 种子，与练习阶段完全解耦
     formalPrngBaseSeed = p.rndSeed + 7919;
 
-    if (!canvas.requestPointerLock) {
-        showSetupError('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。');
-        return;
-    }
-    let lockPromise;
-    try {
-        lockPromise = canvas.requestPointerLock();
-    } catch (err) {
-        showSetupError('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。');
-        return;
+    let lockPromise = null;
+    if (!p.debugMode) {
+        if (!canvas.requestPointerLock) {
+            showSetupError('当前浏览器不支持鼠标指针锁定，请使用最新版 Chrome 或 Edge。');
+            return;
+        }
+        try {
+            lockPromise = canvas.requestPointerLock();
+        } catch (err) {
+            showSetupError('无法锁定鼠标指针，请允许浏览器锁定鼠标后重试。');
+            return;
+        }
     }
     let fullscreenPromise = null;
+    // 调试和正式模式都请求全屏；该调用位于开始按钮的用户交互流程内。
     try {
         if (document.documentElement.requestFullscreen) {
             fullscreenPromise = document.documentElement.requestFullscreen();
@@ -335,7 +348,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
             return;
         }
     }
-    if (document.pointerLockElement !== canvas) {
+    if (!p.debugMode && document.pointerLockElement !== canvas) {
         const locked = await new Promise(resolve => {
             let settled = false;
             const finish = value => {
@@ -359,7 +372,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     }
 
     try {
-        if (!p.debugMode && storage) {
+        if (!p.debugMode && storage && !mergedSession) {
             await storage.initializeStorage({
                 participant: { ...p }, build: EXP1_CLT_BUILD, experiment: EXPERIMENT_NAME
             });
@@ -391,7 +404,12 @@ document.getElementById('start-btn').addEventListener('click', async () => {
     // 被试编号确认页：展示自动生成的匿名编号
     const confirmIdEl = document.getElementById('confirm-subject-id');
     if (confirmIdEl) confirmIdEl.innerText = '被试编号：' + p.subjectID;
-    switchScreen('subjectid_confirm');
+    if (mergedSession) {
+        switchScreen('instructions');
+        experimentPhase = 'instructions';
+    } else {
+        switchScreen('subjectid_confirm');
+    }
     experimentPhase = 'subjectid_confirm';
 });
 
@@ -716,7 +734,8 @@ function verifyProbePlan(plan) {
 // 生成一次试次的完整视觉计划
 //   记忆阵列：从 9 色调色板中不重复地随机取 setSize 个颜色
 //   探测阵列：复制记忆阵列颜色，只把「变化方块」换成新颜色 → 恰好 1 个方块变色
-//   新颜色  ：只能从「记忆阵列中没出现过的颜色」里挑，严格排除，无兜底放宽
+//   新颜色  ：只能从「记忆阵列中没出现过的颜色」里挑，严格排除，无兜底放宽；
+//             在所有 change 试次中，变化色在 9 色中尽量均等分布。
 function buildProbePlan(setSize) {
     let colorIndexArr = [0, 1, 2, 3, 4, 5, 6, 7, 8];
     shuffleArray(colorIndexArr);
@@ -727,7 +746,7 @@ function buildProbePlan(setSize) {
     // 变化方块：随机 1 个
     const changeIdx = randInt(0, setSize - 1);
 
-    // 新颜色：排除记忆阵列出现过的全部颜色
+    // 新颜色：排除记忆阵列出现过的全部颜色，并在剩余颜色中按全局均衡计数器选取
     let newColorPool = [];
     for (let c = 0; c < colors_9.length; c++) {
         if (!memColors.includes(c)) newColorPool.push(c);
@@ -737,7 +756,7 @@ function buildProbePlan(setSize) {
         // 保留防御但不放宽条件（绝不退回记忆阵列已用的颜色）
         throw new Error('buildProbePlan: 调色板颜色不足，无法选出不属于记忆阵列的新颜色');
     }
-    const newColor = newColorPool[randInt(0, newColorPool.length - 1)];
+    const newColor = pickBalancedChangeColor(newColorPool);
 
     // 探测阵列颜色：仅替换变化方块那一项
     const probeColors = memColors.slice();
@@ -900,9 +919,9 @@ function endPractice() {
 // ============================================================
 //  正式实验阶段
 // ============================================================
-// 生成完整正式试次序列：set size 4/6（固定 250 ms）各 40 次，整体只洗牌一次。
+// 生成完整正式试次序列：set size 4/6（固定 250 ms）各 30 次，整体只洗牌一次。
 // 关键不变量（与 exp1_fcdt 一致）：函数开头把 PRNG 重置回 formalPrngBaseSeed，
-// 因此"跳过练习直接续做"与"正常做完练习再进正式"得到的 80 个正式试次序列完全相同。
+// 因此"跳过练习直接续做"与"正常做完练习再进正式"得到的 60 个正式试次序列完全相同。
 // 若正式基准起点尚未捕获（formalPrngBaseSeed 为 0），退回用 p.rndSeed 作为起点；
 // p.rndSeed 未设置时（如测试沙箱直接调用 buildFormalTrials）再用 Date.now() 兜底，
 // 避免 seedRandom(undefined) 污染 PRNG 状态导致 shuffle 无位移。
@@ -921,26 +940,21 @@ function buildFormalTrials() {
     return trials;
 }
 
-// 调试模式试次计划：8 试次 = 2 组 × 4 试次；每组内 SS4 × 2 + SS6 × 2，
-// 全场两种 set size 各半，每种实验条件在每组内 2 trial。
+// 调试模式共 24 个正式试次：SS4 与 SS6 各 12 次，随机分为 3 个 block × 8 次。
 // 使用专属随机流，保证与练习是否执行无关、同一被试可复现。
 function buildDebugTrials() {
     seedRandom(p.rndSeed + 7919);
     const trials = [];
-    for (let block = 0; block < 2; block++) {
-        const cell = [];
-        for (let ss of prefs.setSizes) {
-            for (let i = 0; i < 2; i++) {
-                cell.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: 1 });
-            }
+    for (let ss of prefs.setSizes) {
+        for (let i = 0; i < 12; i++) {
+            trials.push({ setSize: ss, studyDuration: prefs.studyDurations[0], change: 1 });
         }
-        shuffleArray(cell);
-        trials.push(...cell);
     }
+    shuffleArray(trials);
     return trials;
 }
 
-// 生成后自检：总数、各条件计数和按 50 个切分的 block 结构都必须符合设计。
+// 生成后自检：总数、各条件计数和按 20 个切分的 block 结构都必须符合设计。
 function verifyFormalTrials(trials) {
     const expectedTotal = prefs.setSizes.length * prefs.studyDurations.length * prefs.nEachCondition;
     const conditionCounts = new Map();
@@ -985,7 +999,7 @@ function verifyFormalTrials(trials) {
 
 function startFormal() {
     allFormalTrials = p.debugMode ? buildDebugTrials() : buildFormalTrials();
-    // 调试计划只有 8 试次，不适用正式实验的 80 试次自检。
+    // 调试计划只有 24 试次，不适用正式实验的 60 试次自检。
     if (!p.debugMode) verifyFormalTrials(allFormalTrials);
 
     // 续做：跳过练习、从上次完成后的下一组开始；否则正常从第 1 组开始。
@@ -1069,6 +1083,7 @@ async function showStudyArray(condition) {
     trialData.changeItem = plan.changeIdx;
     trialData.origColorIdx = plan.origColor;
     trialData.probeColorIdx = plan.newColor;
+    trialData.changeColorRGB = JSON.stringify(colors_9[plan.probeColors[plan.changeIdx]]);
     trialData.labelMap = JSON.stringify(plan.labelMap);
     trialData.trialLabels = JSON.stringify(plan.trialLabels.map(i => LABEL_CHARS[i]));
     trialData.labelChars = LABEL_CHARS.join('');
@@ -1181,6 +1196,13 @@ function computeLowAccuracyFlag() {
     return { triggered: details.some(d => d.low), details: details };
 }
 
+// 计算整个任务的总正确率（%），仅统计有效试次
+function taskAccuracyPct() {
+    const rows = stimData.filter(d => d.TrialStatus !== 'interrupted');
+    if (rows.length === 0) return null;
+    return Math.round(rows.reduce((s, d) => s + d.accuracy, 0) / rows.length * 100);
+}
+
 function endBlock() {
     const blockAcc = blockAccuracyPct(currentBlock);
 
@@ -1286,6 +1308,7 @@ function prepareStorageRow(row) {
 //  数据保存
 // ============================================================
 async function finishExperiment(interruptionReason = '') {
+    const mergedMode = !!(window.CDTMerged && window.CDTMerged.isMerged());
     switchScreen('upload');
     experimentPhase = 'upload';
 
@@ -1302,9 +1325,17 @@ async function finishExperiment(interruptionReason = '') {
     enrichRows(stimData);
     lowAccDetail = computeLowAccuracyFlag();
     ss4LowAccuracyFlag = lowAccDetail.triggered;
+    const taskAcc = taskAccuracyPct();
 
-    // 先生成工作簿和手动下载链接，不等网络；下载状态不代表云端状态。
-    if (p.saveLocal && hasTrials) {
+    // 合并模式下：先在结束页显示本任务总正确率，再交给会话层暂存工作簿。
+    if (mergedMode) {
+        const accEl = document.getElementById('final-task-acc');
+        if (accEl) accEl.innerText = taskAcc !== null ? `本任务总正确率为 ${taskAcc}%` : '本任务暂无有效试次。';
+        if (hasTrials) {
+            try { downloadXLSX(); localStatus = '本地 Excel：本任务数据已暂存。'; }
+            catch (error) { localStatus = '本地 Excel：暂存失败（' + error.message + '）。'; }
+        }
+    } else if (p.saveLocal && hasTrials) {
         try {
             downloadXLSX();
             localStatus = '本地 Excel：已生成。如未自动下载，请点击下方链接。';
@@ -1327,7 +1358,7 @@ async function finishExperiment(interruptionReason = '') {
         console.warn('[exp1_clt] 无法退出全屏:', error);
     }
 
-    if (!p.debugMode && storageReady && hasTrials) {
+    if (!mergedMode && !p.debugMode && storageReady && hasTrials) {
         try {
             const saveResult = await storage.saveFinalResult({
                 trials: stimData,
@@ -1363,6 +1394,16 @@ async function finishExperiment(interruptionReason = '') {
     }
 
     cloudStatusEl.innerText = cloudStatus;
+    if (mergedMode) {
+        try {
+            window.CDTMerged.finishTask(stimData);
+            if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+        } catch (error) {
+            if (localStatusEl) localStatusEl.innerText = '本地 Excel：暂存失败（' + error.message + '）。请不要关闭页面，联系主试处理。';
+            return;
+        }
+        return;
+    }
     showFinished();
 
     function showFinished() {
@@ -1615,6 +1656,7 @@ const TRIAL_EXPORT_COLUMNS = [
     { header: 'ChangeItem',                 get: (d) => exportNum(d.changeItem) },
     { header: 'OrigColorIdx',               get: (d) => exportNum(d.origColorIdx) },
     { header: 'ProbeColorIdx',              get: (d) => exportNum(d.probeColorIdx) },
+    { header: 'ChangeColorRGB',      text: true, get: (d) => d.changeColorRGB },
     { header: 'ItemLocs',            text: true, get: (d) => d.itemLocs },
     { header: 'ItemColors',          text: true, get: (d) => d.itemColors },
     { header: 'LabelMap',           text: true, get: (d) => d.labelMap },
@@ -1749,8 +1791,8 @@ function downloadXLSX() {
     // 文件名规则：实验名称_被试编号（如 exp1_clt_compare_1_023_abc.xlsx）
     // 存在低正确率条件（SS3/SS4 在 ≥200ms 正确率 < 50%）时在最前面加 F 标记；
     // 调试模式不做该判定，因此永不带 F
-    const filePrefix = (!p.debugMode && ss4LowAccuracyFlag) ? 'F' : '';
-    const fileName = filePrefix + EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
+    const filePrefix = (p.debugMode ? 'DEBUG_' : '') + ((!p.debugMode && ss4LowAccuracyFlag) ? 'F' : '');
+    const fileName = filePrefix + 'clt_' + EXPERIMENT_NAME + '_' + p.subjectID + '.xlsx';
     console.log(`[exp1_clt] 导出模式=${p.debugMode ? '调试' : '正式'} 被试编号=${p.subjectID} 文件名=${fileName}`);
     saveWorkbookFile(wb, fileName);
 }
@@ -1765,6 +1807,9 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 let lastExport = null;   // { url, fileName, size }
 
 function saveWorkbookFile(wb, fileName) {
+    if (window.CDTMerged && window.CDTMerged.isMerged()) {
+        return window.CDTMerged.saveWorkbook(wb, fileName);
+    }
     if (typeof XLSX === 'undefined') {
         throw new Error('Excel 导出库 (xlsx) 未加载');
     }

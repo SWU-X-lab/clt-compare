@@ -32,7 +32,7 @@
     <div id="setup-phase" class="screen">
         <div class="card">
             <h1>变化定位任务 · compare 版</h1>
-            <p class="subtitle">请输入被试基本信息</p>
+            <p class="subtitle">变化定位任务 — compare 版</p>
             <!-- 版本不一致告警：浏览器缓存了旧 exp1_clt_compare.js 时显示 -->
             <p class="build-mismatch hidden" id="build-mismatch">
                 检测到页面与 exp1_clt_compare.js 版本不一致（浏览器缓存了旧代码）。请按 Ctrl+F5 强制刷新后再开始实验。
@@ -196,9 +196,10 @@
     </div>
 
     <!-- 版本号用于强制刷新浏览器缓存，每次修改 exp1_clt_compare.js 后请同步递增 -->
+    <script src="../merged-session.js"></script>
     <script src="src/storage/supabase-storage.js"></script>
     <script src="src/storage/index.js"></script>
-    <script src="exp1_clt_compare.js?v=20261201-debug8"></script>
+    <script src="exp1_clt_compare.js?v=20261201-exp0clt1"></script>
 </body>
 
 </html>

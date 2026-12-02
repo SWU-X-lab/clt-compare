@@ -398,13 +398,15 @@ body {
    匹配 .m 文件 gen_text_screen.py 的 block_countdown_bg / block_wait 画面
    （白底黑字、居中；倒计时结束前显示秒数，结束后显示等待提示）
    ============================================================ */
-#break-phase.match-break {
+#break-phase.match-break,
+#final-accuracy-phase.match-break {
     background-color: #ffffff !important;
     font-family: 'Microsoft YaHei', 'SimHei', 'PingFang SC', sans-serif;
     flex-direction: column;
 }
 
-#break-phase.match-break .rest-stack {
+#break-phase.match-break .rest-stack,
+#final-accuracy-phase.match-break .rest-stack {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -413,16 +415,19 @@ body {
     width: 100%;
 }
 
-#break-phase.match-break .rest-acc {
+#break-phase.match-break .rest-acc,
+#final-accuracy-phase.match-break .rest-acc {
     font-size: 42px;
     color: #000000;
+    margin: 0;
 }
 
-#break-phase.match-break .rest-nudge {
+#break-phase.match-break .rest-nudge,
+#final-accuracy-phase.match-break .rest-nudge {
     font-size: 34px;
     font-weight: bold;
     color: #000000;
-    margin-top: 16px;
+    margin: 16px 0 0;
 }
 
 #break-phase.match-break .rest-slot {
@@ -447,10 +452,11 @@ body {
     align-items: center;
 }
 
-#break-phase.match-break .rest-hint {
+#break-phase.match-break .rest-hint,
+#final-accuracy-phase.match-break .rest-hint {
     font-size: 28px;
     color: #000000;
-    margin-top: 20px;
+    margin: 20px 0 0;
     white-space: nowrap;   /* 单行显示，不换行 */
 }
 
